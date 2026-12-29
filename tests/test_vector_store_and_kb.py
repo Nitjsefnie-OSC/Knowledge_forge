@@ -22,6 +22,23 @@ def test_local_store_roundtrip_and_persistence():
     assert reloaded.count() == 3
 
 
+def test_local_store_in_unicode_directory(tmp_path, monkeypatch):
+    from knowledge_forge import config
+
+    folder = tmp_path / "学习笔记"
+    monkeypatch.setenv("DATA_DIR", str(folder))
+    config.get_settings.cache_clear()
+    texts = ["motor torque", "battery voltage"]
+    store = LocalFaissStore()
+    store.upsert_chunks(_records(texts), fake_vectors(texts))
+
+    reloaded = LocalFaissStore()
+    assert reloaded.count() == 2
+    hits = reloaded.semantic_search(fake_vectors([texts[1]])[0], None, 1)
+    assert hits[0]["text"] == texts[1]
+    assert not list(folder.glob("*.corrupt-*"))
+
+
 def test_local_store_filter_delete_and_clear():
     store = LocalFaissStore()
     store.upsert_chunks(_records(["alpha one", "alpha two"], "a"), fake_vectors(["alpha one", "alpha two"]))
