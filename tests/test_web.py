@@ -142,8 +142,10 @@ def test_tools(client, app_kb, monkeypatch):
                         else "```mermaid\ngraph TD\nA[Light] --> B[Sugar]\n```")
     cards = client.post("/api/generate-tool-content", json={"tool": "flashcards", "topic": "light"}).json()
     assert cards["content"] == [{"question": "Q", "answer": "A"}]
+    assert cards["anki_tsv"].splitlines()[-1] == "Q\tA\tknowledgeforge flashcard"
     chart = client.post("/api/generate-tool-content", json={"tool": "flowchart", "topic": "light"}).json()
     assert chart["mermaid_code"].startswith("graph TD")
+    assert "anki_tsv" not in chart
 
 
 def test_tool_on_empty_kb(client):

@@ -1013,6 +1013,11 @@
       const title = data.title || label;
       const extras = [el("button", { class: "btn small", type: "button", onclick: () => runTool(tool, card) }, icon("refresh"), "Regenerate")];
       if (typeof data.content === "string") extras.unshift(el("button", { class: "btn small", type: "button", onclick: () => copyText(data.content) }, icon("copy"), "Copy"));
+      if (tool === "flashcards" && data.anki_tsv) {
+        extras.unshift(el("button", { class: "btn small", type: "button",
+          onclick: () => download(`${slug(title)}-anki.txt`, new Blob([data.anki_tsv], { type: "text/plain;charset=utf-8" }))
+        }, icon("download"), "Export to Anki"));
+      }
       const out = resultShell(title, ...extras);
       if (data.mermaid_code) await renderMermaid(out, data.mermaid_code, title);
       else if (tool === "flashcards") renderFlashcards(out, data.content || []);
