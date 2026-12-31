@@ -26,7 +26,7 @@ teach you. KnowledgeForge does the opposite.
 | Conflicting sources | Blended into one answer | Flagged, with both passages cited |
 
 KnowledgeForge is a small FastAPI app for retrieval-augmented learning. You add sources (web pages, YouTube
-transcripts, pasted text, PDFs, Markdown, audio, video and images), then chat with them and get cited
+transcripts, pasted text, PDFs, Markdown, Anki decks, audio, video and images), then chat with them and get cited
 answers. It can also produce summaries, flashcards, quizzes, Mermaid flowcharts, entity lists and topic
 clusters. Gemini handles embeddings and generation by default; set `LLM_PROVIDER=ollama` to run everything
 on local models instead, with no key and nothing leaving your machine.
@@ -106,6 +106,8 @@ flowchart LR
 | `knowledge_forge/learning.py` | Prerequisite path, learner model (BKT + SM-2), session planner, lessons and grading |
 | `knowledge_forge/exports.py` | Concept graph as JSON/GraphML and Anki cards |
 | `knowledge_forge/packs.py` | Domain packs: validate, list, install, export and import |
+| `knowledge_forge/belief.py` | Bayesian reasoning over the prerequisite graph: evidence spreading, root cause of a miss, probes, calm mode |
+| `knowledge_forge/anki_import.py` | Reads an Anki `.apkg` deck into plain study text |
 | `knowledge_forge/ollama.py` | Local generation and embeddings through Ollama (`LLM_PROVIDER=ollama`) |
 
 ## How the tutor works
@@ -120,7 +122,10 @@ flowchart LR
 7. **Decisions are logged.** Each plan comes with "How this block was chosen": how many concepts were mastered, ready, blocked or due, where the study order came from, the rules applied with their thresholds, what is waiting on which prerequisite, and what was ready but did not fit. The last 30 plans are kept in your learner file and included in the progress export.
 8. **Conflicts are surfaced, not blended.** When two retrieved passages contradict each other, the lesson says so in a "Your sources disagree" note that cites both, instead of merging them into one claim. Every question has to be answered before a lesson counts as done.
 
-Endpoints (all documented at `/docs`): `POST /api/learn/plan`, `/lesson`, `/answer`, `/complete`, `/progress`, `/before`, `/export`, `/graph-export`, `/anki` and `/reset`; `GET`/`POST /api/learn/edges`; `GET /api/packs`, `POST /api/packs/install`, `/api/packs/import` and `/api/packs/export`.
+9. **Evidence flows along the graph.** Plain tracing treats concepts as independent. Here a correct answer also raises belief in what the concept rests on (weaker per hop, 60% per step), and a miss is traced to its most likely root: the probability that concept *r* is the first broken link is proportional to P(*r* unknown) times P(everything *r* rests on is known), normalised over the concept and its prerequisites. After a miss the lesson says "Most likely gap: X (n%)", and only the blamed prerequisites lose belief. Belief that came from inference alone is capped at 80%, so it can unlock the next step but never certify mastery; only an answer on that concept can. `POST /api/learn/probe` ranks the concepts where one answer would teach the model most (uncertain, deep, little evidence so far).
+10. **Calm mode (opt-in).** Tick "Calm mode" in the Learn tab for smaller, predictable blocks: due reviews, then one gap, then at most one new concept, three items at most, no streak counter. Optional interests (for example "trains") put matching concepts first among those that are ready. A small two-state filter reads recent accuracy and, when the browser sends it, answer time against your own median; if it looks like too much, the next block shrinks to two items and the lesson suggests a break. It never scores, times or ranks you. This is designed from practitioner guidance for ADHD and autistic learners (predictable structure, chunking, low extraneous load); it is **not** a clinical tool and its benefit has not been measured. [Issue #15](https://github.com/nisaral/Knowledge_forge/issues/15) is the way to find out.
+
+Endpoints (all documented at `/docs`): `POST /api/learn/plan`, `/lesson`, `/answer`, `/complete`, `/progress`, `/before`, `/probe`, `/profile`, `/export`, `/graph-export`, `/anki` and `/reset`; `GET`/`POST /api/learn/edges`; `GET /api/packs`, `POST /api/packs/install`, `/api/packs/import` and `/api/packs/export`.
 
 ### Exports
 
@@ -272,6 +277,8 @@ CI (`.github/workflows/ci.yml`) runs ruff and then pytest on Python 3.10, 3.11 a
 - YouTube ingestion depends on public transcripts, and some videos have none or are blocked by region or bot checks.
 - JavaScript rendering is opt-in (`RENDER_JS`) and needs Playwright plus Chromium; without it, JavaScript-rendered pages may yield little text.
 - Retrieval quality has not been formally benchmarked.
+- The Bayesian parameters (evidence strength, decay, overload filter) are sensible defaults, not fitted to learner data, and calm mode has not been tested with learners.
+- Anki import reads `.apkg` decks saved with "Support older Anki versions"; scheduling data and media are ignored.
 - Without a working Redis connection, rate limits apply per worker process.
 
 ## Roadmap
@@ -279,7 +286,7 @@ CI (`.github/workflows/ci.yml`) runs ruff and then pytest on Python 3.10, 3.11 a
 - Add per-user workspaces and authentication.
 - Run ingestion as background jobs with progress reporting.
 - More providers: an OpenAI-compatible endpoint (vLLM, llama.cpp server, LM Studio).
-- Import Anki decks (`.apkg`) and Markdown vaults as graph nodes, and an MCP server so other local tools can query the graph and update mastery.
+- Import Markdown vaults as graph nodes, and an MCP server so other local tools can query the graph and update mastery.
 - Exam mode: timed blocks and long-answer practice with rubric feedback.
 - Daily digest delivered outside the app (email or notification), not only at the top of the Learn tab.
 - Incremental graph updates when sources are added, instead of rebuilding.
