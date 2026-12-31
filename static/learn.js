@@ -54,6 +54,8 @@
     setLoading(btn, true);
     fill(out(), el("div", { class: "skeleton", style: "height:84px" }), el("div", { class: "skeleton", style: "height:260px" }));
     try {
+      await api("/api/learn/profile", { method: "POST", body: { learner, calm: $("#learn-calm").checked,
+        interests: $("#learn-interests").value.split(",").map((x) => x.trim()).filter(Boolean) } });
       plan = await api("/api/learn/plan", { method: "POST", body: body({ minutes: +$("#learn-minutes").value }) });
       renderPlan();
       loadProgress();
@@ -64,6 +66,7 @@
   function ledger(p) {
     return el("dl", { class: "ledger" },
       [["Mastered", p.mastered], ["In progress", p.learning], ["Not started", p.new], ["Due today", p.due], ["Day streak", p.streak]]
+        .filter(([k]) => !(plan && plan.calm && k === "Day streak"))
         .map(([k, v]) => el("div", {}, el("dd", {}, String(v)), el("dt", {}, k))));
   }
 
@@ -261,7 +264,10 @@
         const score = q.type === "mcq" ? null : el("span", { class: "q-score" }, pct(r.score));
         const missing = r.missing && r.missing.length
           ? el("div", { class: "q-missing" }, el("span", {}, "Left out or wrong:"), el("ul", {}, r.missing.map((m) => el("li", {}, m)))) : null;
-        fill(feedback, el("p", {}, el("strong", {}, r.correct ? "Correct." : "Not quite."), " ", score, " ", (r.feedback || "") + shown), missing);
+        const gaps = !r.correct && r.likely_gaps && r.likely_gaps.length
+          ? el("p", { class: "q-gaps" }, `Most likely gap: ${r.likely_gaps[0].name} (${Math.round(r.likely_gaps[0].probability * 100)}%).`) : null;
+        const rest = r.overloaded ? el("p", { class: "q-gaps" }, "This looks like a lot. A short break is fine; your progress is saved.") : null;
+        fill(feedback, el("p", {}, el("strong", {}, r.correct ? "Correct." : "Not quite."), " ", score, " ", (r.feedback || "") + shown), missing, gaps, rest);
         const n = answers.filter(Boolean).length;
         $("#q-count").textContent = `${n} of ${lesson.questions.length} answered`;
         if (n === lesson.questions.length) finish();
