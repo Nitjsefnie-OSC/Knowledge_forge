@@ -30,7 +30,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from knowledge_forge import __version__, belief, exports, js_render, learning, studio
+from knowledge_forge import __version__, anki_import, belief, exports, js_render, learning, studio
 from knowledge_forge import create as create_mod
 from knowledge_forge import graph as graph_mod
 from knowledge_forge import ollama as ollama_mod
@@ -613,12 +613,14 @@ def create_app(kb: KnowledgeBase | None = None) -> FastAPI:
         detected = sniff_file_type(filename, f.mimetype or "", data[:64])
         if not detected:
             raise ValidationError(
-                "Unsupported or mislabelled file. Use PDF, TXT/MD, audio (MP3/WAV/M4A/OGG), "
+                "Unsupported or mislabelled file. Use PDF, TXT/MD, Anki deck (.apkg), audio (MP3/WAV/M4A/OGG), "
                 "video (MP4/WEBM/MOV) or images (PNG/JPG/GIF/WEBP)."
             )
         source_type, mime = detected
         if source_type == "pdf":
             text = ingest_pdf_bytes(data)
+        elif source_type == "anki":
+            text, source_type = anki_import.apkg_to_text(data), "text"
         elif source_type == "text":
             try:
                 text = data.decode("utf-8-sig")

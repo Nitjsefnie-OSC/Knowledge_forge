@@ -693,6 +693,8 @@ def detect_file_type(filename: str, mime_type: str) -> tuple[str, str] | None:
         return "video", mime_type or mimetypes.guess_type(filename)[0] or "video/mp4"
     if mime_type.startswith("image/") or lower.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp")):
         return "image", mime_type or mimetypes.guess_type(filename)[0] or "image/jpeg"
+    if lower.endswith(".apkg"):
+        return "anki", "application/zip"
     if lower.endswith((".txt", ".md", ".markdown")) or mime_type in ("text/plain", "text/markdown"):
         return "text", "text/plain"
     return None
@@ -732,6 +734,8 @@ def sniff_file_type(filename: str, mime_type: str, head: bytes) -> tuple[str, st
         if b"\x00" in head:
             return None
         return declared
+    if kind == "anki":
+        return declared if head.startswith(b"PK\x03\x04") else None
     actual = _magic_kind(head)
     if actual != kind:
         return None
