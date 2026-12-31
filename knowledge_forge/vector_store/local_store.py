@@ -18,6 +18,23 @@ from knowledge_forge.vector_store.base import VectorStore
 logger = logging.getLogger(__name__)
 
 
+def _read_index(path: str) -> faiss.Index:
+    # FAISS's narrow filename API can reject Unicode paths on Windows. Stream
+    # through a Python file in that case, without a second full-size buffer.
+    if path.isascii():
+        return faiss.read_index(path)
+    with open(path, "rb") as f:
+        return faiss.read_index(faiss.PyCallbackIOReader(f.read))
+
+
+def _write_index(index: faiss.Index, path: str) -> None:
+    if path.isascii():
+        faiss.write_index(index, path)
+        return
+    with open(path, "wb") as f:
+        faiss.write_index(index, faiss.PyCallbackIOWriter(f.write))
+
+
 class LocalFaissStore(VectorStore):
     """Chunks are stored in a JSON file; vectors in a FAISS inner-product index.
 
@@ -84,7 +101,7 @@ class LocalFaissStore(VectorStore):
         try:
             with open(self.kb_file, encoding="utf-8") as f:
                 chunks = json.load(f)
-            index = faiss.read_index(self.index_file)
+            index = _read_index(self.index_file)
             if index.d != self.dim:
                 raise ValueError(f"index dimension {index.d} != EMBED_DIM {self.dim}")
             if index.ntotal != len(chunks):
@@ -135,7 +152,7 @@ class LocalFaissStore(VectorStore):
                 json.dump(self.chunks, f, ensure_ascii=False)
 
         self._atomic_write(self.kb_file, write_kb)
-        self._atomic_write(self.index_file, lambda path: faiss.write_index(self.index, path))
+        self._atomic_write(self.index_file, lambda path: _write_index(self.index, path))
 
     def _remove_files(self) -> None:
         for path in (self.kb_file, self.index_file):
