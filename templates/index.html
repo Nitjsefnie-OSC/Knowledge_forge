@@ -111,7 +111,7 @@
           <span class="dz-title">Drop a file or <u>browse</u></span>
           <span class="dz-sub" id="dz-sub">PDF, TXT, MD, audio, video or image · up to {{ max_upload_mb }} MB</span>
           <input id="file-input" type="file" hidden
-                 accept=".pdf,.txt,.md,.mp3,.wav,.m4a,.ogg,.mp4,.webm,.mov,.png,.jpg,.jpeg,.gif,.webp">
+                 accept=".pdf,.apkg,.txt,.md,.mp3,.wav,.m4a,.ogg,.mp4,.webm,.mov,.png,.jpg,.jpeg,.gif,.webp">
         </label>
         <button class="btn primary block" type="submit" id="upload-btn" disabled><svg><use href="#i-upload"/></svg>Upload</button>
       </form>
@@ -212,6 +212,8 @@
             <option value="teach_back">Teach it back: you explain</option>
           </select></label>
           <label class="mini">Time<select id="learn-minutes"><option value="20">20 min</option><option value="30" selected>30 min</option><option value="45">45 min</option></select></label>
+          <label class="mini" title="Smaller, predictable blocks: one new concept at a time, no streaks.">Calm mode<input type="checkbox" id="learn-calm"></label>
+          <label class="mini">Interests<input type="text" id="learn-interests" maxlength="80" placeholder="trains, space (optional)"></label>
           <button class="btn primary" id="learn-go"><svg><use href="#i-path"/></svg>Plan my session</button>
         </div>
         <div class="learn-grid">
