@@ -73,8 +73,26 @@ def graphml(doc: dict) -> str:
     return "\n".join(out)
 
 
+_ANKI_HEADER = ("#separator:tab", "#html:true", "#notetype:Basic", "#deck:KnowledgeForge", "#tags column:3")
+
+
 def _cell(text: str) -> str:
     return html.escape(str(text or ""), quote=False).replace("\t", " ").replace("\r", "").replace("\n", "<br>")
+
+
+def flashcards_anki_tsv(cards: list[dict]) -> str:
+    """Export a validated Study tools deck in the same format as Learn."""
+    def field(text: str) -> str:
+        # Preserve literal quotes and keep one physical line per note.
+        return _cell("\n".join(text.splitlines())).replace('"', "&quot;")
+
+    lines = list(_ANKI_HEADER)
+    for card in cards:
+        front = field(card["question"])
+        if front.startswith("#"):  # Anki treats a line starting with # as a comment.
+            front = "&#35;" + front[1:]
+        lines.append(f"{front}\t{field(card['answer'])}\tknowledgeforge flashcard")
+    return "\n".join(lines) + "\n"
 
 
 def anki_tsv(path: dict, data: dict) -> tuple[str, int]:
@@ -84,7 +102,7 @@ def anki_tsv(path: dict, data: dict) -> tuple[str, int]:
     recent mistake (the question on the front; what was missed on the back). Anki's own scheduler,
     including FSRS, takes over from there.
     """
-    lines = ["#separator:tab", "#html:true", "#notetype:Basic", "#deck:KnowledgeForge", "#tags column:3"]
+    lines = list(_ANKI_HEADER)
     n = 0
     for i, cid in enumerate(path["order"], 1):
         c = path["concepts"][cid]

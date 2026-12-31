@@ -844,6 +844,8 @@ def create_app(kb: KnowledgeBase | None = None) -> FastAPI:
             payload["mermaid_code"] = normalize_mermaid(raw, tool)
         elif tool in JSON_TOOLS:
             payload["content"] = _structured(tool, prompt)
+            if tool == "flashcards":
+                payload["anki_tsv"] = exports.flashcards_anki_tsv(payload["content"])
         else:
             payload["content"] = generate_content(prompt, system=SYSTEM_INSTRUCTION)
         return jsonify(payload)

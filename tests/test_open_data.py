@@ -82,6 +82,19 @@ def test_graph_export_json_and_graphml(client):
     assert len(root.findall(".//g:edge", ns)) == len(doc["relations"]) + len(doc["prerequisites"])
 
 
+def test_study_tool_flashcards_anki_tsv():
+    cards = [
+        {"question": "#1, A & B?", "answer": "A\tB\r\nC < D"},
+        {"question": '"quoted"', "answer": "一\n二"},
+    ]
+    lines = exports.flashcards_anki_tsv(cards).splitlines()
+    assert lines[:5] == ["#separator:tab", "#html:true", "#notetype:Basic", "#deck:KnowledgeForge", "#tags column:3"]
+    assert [line.split("\t") for line in lines[5:]] == [
+        ["&#35;1, A &amp; B?", "A B<br>C &lt; D", "knowledgeforge flashcard"],
+        ["&quot;quoted&quot;", "一<br>二", "knowledgeforge flashcard"],
+    ]
+
+
 def test_anki_export(client):
     c = client
     q = {"type": "recall", "question": "What does the chain rule\tdo?", "answer": "Differentiates compositions."}
