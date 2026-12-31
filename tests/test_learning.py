@@ -297,3 +297,25 @@ def test_new_learn_endpoints(kb, monkeypatch):
     r = c.post("/api/learn/answer", json={**who, "concept": "backprop", "question": q,
                                           "given": "It computes the gradient."}).json()
     assert r["correct"] and r["score"] == 1.0
+
+
+def test_bayesian_endpoints_and_calm_mode(kb, monkeypatch):
+    kb.sync_source([TEXT], "bp.txt", "text")
+    from knowledge_forge import graph
+
+    monkeypatch.setattr(graph, "build_graph", lambda *a, **k: GRAPH)
+    fake_llm(monkeypatch, "bad")
+    c = TestClient(create_app(kb))
+    who = {"learner": "abcdef123456"}
+    q = {"type": "recall", "question": "What is backprop?", "answer": "gradient chain rule",
+         "key_points": ["computes the gradient"]}
+    miss = c.post("/api/learn/answer", json={**who, "concept": "backprop", "question": q, "given": "no idea",
+                                             "ms": 4000}).json()
+    assert miss["success"] and not miss["correct"] and miss["likely_gaps"]
+    assert abs(sum(g["probability"] for g in miss["likely_gaps"]) - 1) < 0.2
+    assert c.post("/api/learn/probe", json=who).json()["probes"]
+    assert c.post("/api/learn/profile", json={**who, "calm": True, "interests": ["gradients"]}).json()["calm"]
+    plan = c.post("/api/learn/plan", json=who).json()
+    assert plan["calm"] and plan["progress"]["streak"] == 0
+    assert sum(i["kind"] == "learn" for i in plan["items"]) <= 1
+    assert c.post("/api/learn/profile", json={**who, "interests": "nope"}).status_code == 400

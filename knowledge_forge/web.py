@@ -30,7 +30,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from knowledge_forge import __version__, exports, js_render, learning, studio
+from knowledge_forge import __version__, belief, exports, js_render, learning, studio
 from knowledge_forge import create as create_mod
 from knowledge_forge import graph as graph_mod
 from knowledge_forge import ollama as ollama_mod
@@ -1095,12 +1095,15 @@ def create_app(kb: KnowledgeBase | None = None) -> FastAPI:
         _, _, learner, path = _learn_ctx(data)
         state = learning.load_learner(learner)
         minutes = _opt_int(data, "minutes", 30, 10, 90)
-        items = learning.plan_block(path, state, minutes)
+        calm = belief.profile(state)["calm"]
+        items = belief.calm_plan(path, state, minutes) if calm else learning.plan_block(path, state, minutes)
         decisions = learning.plan_decisions(path, state, items, minutes)
         learning.log_plan(state, items, decisions)
         learning.save_learner(learner, state)
         prog = learning.progress(path, state)
-        return jsonify({"success": True, "items": items, "minutes": sum(i["minutes"] for i in items),
+        if calm:
+            prog["streak"] = 0  # calm mode shows no streak pressure
+        return jsonify({"success": True, "calm": calm, "items": items, "minutes": sum(i["minutes"] for i in items),
                         "digest": learning.digest(path, items), "edited": path["edited"], "decisions": decisions,
                         "progress": {k: prog[k] for k in ("mastered", "learning", "new", "due", "streak")},
                         "total": len(path["order"]), "fallback": path["fallback"]})
@@ -1132,9 +1135,44 @@ def create_app(kb: KnowledgeBase | None = None) -> FastAPI:
         state = learning.load_learner(learner)
         s = learning.record_answer(state, cid, result["correct"], q["type"], str(q.get("question", "")),
                                    str(data.get("given", "")), missing=result.get("missing"))
+        ms = data.get("ms")
+        ms = float(ms) if isinstance(ms, (int, float)) and not isinstance(ms, bool) and 0 < ms < 3_600_000 else None
+        load = belief.update_load(state, result["correct"], ms)
+        spread, causes = [], []
+        try:
+            path = _study_graph(data)[3]
+        except (NotFoundError, ValidationError):
+            path = None
+        if path and cid in path["concepts"]:
+            if not result["correct"]:
+                causes = belief.root_cause(path, state, cid)[:3]
+            spread = belief.spread(path, state, cid, result["correct"])
         learning.save_learner(learner, state)
         return jsonify({"success": True, **result, "mastery": s["p"],
-                        "label": learning.mastery_label(s["p"], s["attempts"])})
+                        "label": learning.mastery_label(s["p"], s["attempts"]),
+                        "likely_gaps": causes, "also_updated": spread[:5],
+                        "overloaded": load >= belief.OVERLOAD_AT})
+
+    @route("/api/learn/profile", methods=("POST",))
+    @api_endpoint
+    def learn_profile():
+        data = _json_body()
+        learner = learning.check_learner_id(data.get("learner"))
+        state = learning.load_learner(learner)
+        interests = data.get("interests")
+        if interests is not None and not isinstance(interests, list):
+            raise ValidationError("interests must be a list of short phrases.")
+        prof = belief.set_profile(state, _opt_bool(data, "calm", False) if "calm" in data else None, interests)
+        learning.save_learner(learner, state)
+        return jsonify({"success": True, **prof})
+
+    @route("/api/learn/probe", methods=("POST",))
+    @api_endpoint(limited=True)
+    def learn_probe():
+        data = _json_body()
+        _, _, learner, path = _learn_ctx(data)
+        state = learning.load_learner(learner)
+        return jsonify({"success": True, "probes": belief.next_probe(path, state, 3)})
 
     @route("/api/learn/complete", methods=("POST",))
     @api_endpoint

@@ -245,12 +245,13 @@
     }
     const check = el("button", { class: "btn small primary", type: "button" }, "Check");
     const card = el("div", { class: "q-card card" }, el("p", { class: "q-text" }, el("span", { class: "q-n" }, `${i + 1}.`), " ", q.question), input, check, feedback);
+    const shownAt = performance.now();
     check.addEventListener("click", async () => {
       const given = q.type === "mcq" ? card.querySelector(`input[name="${name}"]:checked`)?.value : card.querySelector("textarea").value.trim();
       if (given == null || given === "") { toast(q.type === "mcq" ? "Pick an option first." : "Write an answer first.", "info"); return; }
       setLoading(check, true);
       try {
-        const r = await api("/api/learn/answer", { method: "POST", body: { learner, concept: lesson.concept, question: q, given } });
+        const r = await api("/api/learn/answer", { method: "POST", body: body({ concept: lesson.concept, question: q, given, ms: Math.round(performance.now() - shownAt) }) });
         answers[i] = { correct: r.correct };
         card.classList.add(r.correct ? "right" : "wrong");
         card.querySelectorAll("input,textarea").forEach((x) => { x.disabled = true; });
